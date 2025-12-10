@@ -1,17 +1,33 @@
 {
   "name": "syntaxility-notifications-ui-library",
-  "version": "0.1.0",
-  "private": true,
+  "version": "1.0.2",
+  "description": "Production-ready notification UI system for NextJS & React",
+  "keywords": [
+    "react",
+    "nextjs",
+    "notifications",
+    "ui",
+    "components",
+    "typescript",
+    "tailwind"
+  ],
+  "author": "Tariq Mehmood",
+  "license": "MIT",
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
-    "start": "next start",
-    "lint": "eslint"
+    "build": "tsup src/index.ts --format cjs,esm --dts --clean",
+    "prepublishOnly": "npm run build"
   },
+  "files": [
+    "dist",
+    "README.md"
+  ],
   "dependencies": {
+    "@heroicons/react": "^2.2.0",
+    "framer-motion": "^12.23.25",
     "next": "16.0.8",
     "react": "19.2.1",
-    "react-dom": "19.2.1"
+    "react-dom": "19.2.1",
+    "tsup": "^8.5.1"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",

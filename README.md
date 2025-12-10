@@ -1,36 +1,199 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+## Syntaxility Notifications UI Library
 
-## Getting Started
+### Component Architecture
+The syntaxility-notifications-ui-library package provides a modular, TypeScript-first notification system with these core components:
 
-First, run the development server:
+* **NotificationBell:** Top-nav bell icon with unread count badge
+* **NotificationsModal:** Primary modal (max 5 items) with "Read All" / "View All" actions
+* **FullNotificationsModal:** Scrollable, paginated modal for complete list
+* **NotificationItem:** Reusable single notification component
+* **useNotifications:** Custom hook for data fetching, pagination, and state management
+* **NotificationProvider:** Context provider for global configuration
 
+---
+
+### Key Features:
+* Fully typed with TypeScript
+* Tailwind CSS styling (zero dependencies)
+* ARIA-compliant accessibility
+* Framer Motion animations
+* Server/Client component compatible
+* Tree-shakable imports
+
+### Installation
 ```bash
-npm run dev
+npm install syntaxility-notifications-ui-library
 # or
-yarn dev
+yarn add syntaxility-notifications-ui-library
 # or
-pnpm dev
-# or
-bun dev
+pnpm add syntaxility-notifications-ui-library
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+### Types
+```tsx
+import type { Notification, NotificationsConfig } from 'syntaxility-notifications-ui-library';
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+export interface Notification {
+  id: string;
+  title: string;
+  message: string;
+  timestamp: Date | string;
+  read: boolean;
+  type?: 'info' | 'success' | 'warning' | 'error';
+  url?: string;
+}
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+export interface NotificationsConfig {
+  fetchNotifications: (
+    page: number,
+    limit: number
+  ) => Promise<{
+    data: Notification[];
+    total: number;
+    totalPages: number;
+  }>;
+  maxPreviewItems?: number;       // default: 5
+  onReadAll?: () => void | Promise<void>;
+  onNotificationClick?: (notification: Notification) => void;
+}
 
-## Learn More
+```
 
-To learn more about Next.js, take a look at the following resources:
+### Quick Start (Next.js, app/page.tsx)
+#### 1. Implement your API
+Example Next.js route: app/api/notifications/route.ts
+```tsx
+// app/api/notifications/route.ts
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+import { NextResponse } from 'next/server';
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+const MOCK_NOTIFICATIONS = Array.from({ length: 25 }, (_, i) => ({
+  id: String(i + 1),
+  title: `Notification ${i + 1}`,
+  message: `This is notification #${i + 1}`,
+  timestamp: new Date().toISOString(),
+  read: i < 3 ? false : true,
+  type: i % 4 === 0 ? 'warning' : 'info',
+}));
 
-## Deploy on Vercel
+export async function GET(request: Request) {
+  const { searchParams } = new URL(request.url);
+  const page = Number(searchParams.get('page') || '1');
+  const limit = Number(searchParams.get('limit') || '10');
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+  const start = (page - 1) * limit;
+  const end = start + limit;
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+  const data = MOCK_NOTIFICATIONS.slice(start, end);
+  const total = MOCK_NOTIFICATIONS.length;
+  const totalPages = Math.ceil(total / limit);
+
+  return NextResponse.json({ data, total, totalPages });
+}
+
+```
+
+#### 2. Use the library in app/page.tsx
+```tsx
+'use client';
+
+import { useRef } from 'react';
+import {
+  NotificationBell,
+  NotificationsModal,
+  FullNotificationsModal,
+  useNotifications,
+  type Notification,
+  type NotificationsConfig,
+} from 'syntaxility-notifications-ui-library';
+
+export default function Page() {
+  const config: NotificationsConfig = {
+    async fetchNotifications(page, limit) {
+      const res = await fetch(
+        `/api/notifications?page=${page}&limit=${limit}`,
+        { cache: 'no-store' }
+      );
+
+      if (!res.ok) throw new Error('Failed to fetch notifications');
+
+      // Must return { data, total, totalPages }
+      return res.json();
+    },
+    maxPreviewItems: 5,
+    onReadAll: async () => {
+      // Optional: call your backend to mark all as read
+      console.log('Read all clicked');
+    },
+    onNotificationClick: (notification: Notification) => {
+      console.log('Notification clicked', notification);
+      // Optional: navigate or mark as read
+    },
+  };
+
+  const {
+    notifications,        // preview list (maxPreviewItems)
+    fullNotifications,    // full list for big modal
+    unreadCount,
+    isPreviewOpen,
+    isFullModalOpen,
+    setIsPreviewOpen,
+    setIsFullModalOpen,
+    readAll,
+    currentPage,
+    totalPages,
+    totalCount,
+    isLoading,
+    loadNextPage,
+    loadPreviousPage,
+  } = useNotifications(config);
+
+  const bellRef = useRef<HTMLDivElement | null>(null);
+
+  const handleNotificationClick = (notification: Notification) => {
+    config.onNotificationClick?.(notification);
+    setIsPreviewOpen(false);
+  };
+
+  return (
+    <section className="flex flex-col h-screen items-end p-8 bg-white">
+      {/* Top bar with bell */}
+      <nav className="w-full rounded-3xl p-6 mb-8 flex items-center justify-between border">
+        <span />
+        <NotificationBell
+          ref={bellRef}
+          unreadCount={unreadCount}
+          onClick={() => setIsPreviewOpen(true)}
+          className="flex-shrink-0"
+        />
+      </nav>
+
+      {/* Preview modal (max 5 items) */}
+      <NotificationsModal
+        isOpen={isPreviewOpen}
+        onClose={() => setIsPreviewOpen(false)}
+        notifications={notifications}
+        unreadCount={unreadCount}
+        onReadAll={readAll}
+        onViewAll={() => setIsFullModalOpen(true)}
+        onNotificationClick={handleNotificationClick}
+      />
+
+      {/* Full modal with pagination */}
+      <FullNotificationsModal
+        isOpen={isFullModalOpen}
+        onClose={() => setIsFullModalOpen(false)}
+        notifications={fullNotifications}
+        currentPage={currentPage}
+        totalPages={totalPages}
+        totalCount={totalCount}
+        isLoading={isLoading}
+        onNotificationClick={handleNotificationClick}
+        onLoadNextPage={loadNextPage}
+        onPreviousPage={loadPreviousPage}
+      />
+    </section>
+  );
+}
+
+```
